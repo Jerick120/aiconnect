@@ -64,7 +64,8 @@
 }
 
 /* The indent for the numbers and bullets is the item's margin, on the start side of the list. Its one column
-   is no wider than the list, as the answer's own, so a code block written under an item scrolls sideways inside it. */
+   is no wider than the list, as the answer's own, so a code block or a table written under an item scrolls sideways
+   inside it. */
 .aic-answer :is(ul, ol) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -89,9 +90,10 @@
   white-space: pre-wrap;
 }
 
-/* A list, a paragraph or a code block written under an item's words sits inside the item, one gap below them, and
-   the item's margin indents it. Bullets inside a bullet are circles, as a browser draws them by default. */
-.aic-answer li > :is(ul, ol, p, .aic-code) {
+/* A list, a paragraph, a heading, a code block, a table, a quotation or a divider written under an item's words sits
+   inside the item, one gap below them, and the item's margin indents it. Bullets inside a bullet are circles, as a
+   browser draws them by default. */
+.aic-answer li > :is(ul, ol, p, .aic-code, .aic-table, blockquote, hr) {
   margin-block-start: 5px;
 }
 

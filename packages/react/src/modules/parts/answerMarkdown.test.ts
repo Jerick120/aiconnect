@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerBlocks, keepAllowedLinks } from './answerMarkdown.ts';
+import type { AnswerBlock } from './answerMarkdown.ts';
 import type { InlineRun } from './answerInline.ts';
 
 test('a titled link the guards do not allow stays as its words', () => {
@@ -407,4 +408,56 @@ test('two paragraphs a blank line apart in an item stay two, after a code block 
   // A line right under a paragraph, with no blank line between them, still goes on in that paragraph.
   const [lazy] = answerBlocks('1. Set up:\n   - Install it\n\n   First line.\n   Second line.');
   assert.equal(lazy.kind === 'list' && lazy.items[0].blocks?.length, 2);
+});
+
+// The kinds of the blocks, with the kinds of the blocks written under each item of a list in brackets.
+function outline(blocks: AnswerBlock[]): string[] {
+  return blocks.map((block) => (block.kind === 'list'
+    ? `list[${block.items.map((item) => outline(item.blocks ?? []).join(' ')).join(' | ')}]`
+    : block.kind));
+}
+
+test('a table written under a step stays in that step, and the bullets after it stay there too', () => {
+  const blocks = answerBlocks('1. Drivers\' championship:\n\n   | Pos | Driver | Points |\n   | --- | --- | --: |\n'
+    + '   | 1 | Kimi Antonelli | 442 |\n\n   - He also had the most wins.\n\n2. Next question');
+  assert.deepEqual(outline(blocks), ['list[table list[] | ]']);
+  const [list] = blocks;
+  const [table] = list.kind === 'list' ? list.items[0].blocks ?? [] : [];
+  assert.deepEqual(table.kind === 'table' && [table.align, table.rows], [
+    [null, null, 'right'],
+    [[[{ kind: 'text', text: '1' }], [{ kind: 'text', text: 'Kimi Antonelli' }], [{ kind: 'text', text: '442' }]]],
+  ]);
+});
+
+test('a quotation written under a numbered or a bulleted step stays in that step, and the bullets after it too', () => {
+  const numbered = answerBlocks('1. First step:\n\n   > quoted words\n\n   - a bullet in the step\n\n2. Second step');
+  const bulleted = answerBlocks('- First step:\n\n  > quoted words\n\n  - second bullet\n\n- Next step');
+  for (const blocks of [numbered, bulleted]) {
+    assert.deepEqual(outline(blocks), ['list[quote list[] | ]']);
+    const [list] = blocks;
+    assert.deepEqual(list.kind === 'list' && list.items[0].blocks?.[0], {
+      kind: 'quote', blocks: [{ kind: 'paragraph', runs: [{ kind: 'text', text: 'quoted words' }] }], dir: 'ltr',
+    });
+  }
+});
+
+test('a heading, a divider and a quotation go into the item their indentation reaches, nested ones included', () => {
+  assert.deepEqual(outline(answerBlocks('1. Step one\n\n   ## Sub heading\n\n   - bullet\n2. Two')), [
+    'list[heading list[] | ]',
+  ]);
+  assert.deepEqual(outline(answerBlocks('1. Step one\n\n   ---\n\n   - bullet\n2. Two')), ['list[rule list[] | ]']);
+  const nested = answerBlocks('1. Step\n   - bullet\n\n     > quoted\n\n   Back in the step.\n2. Two');
+  assert.deepEqual(outline(nested), ['list[list[quote] paragraph | ]']);
+  // A block at the margin still ends the list, and the step after it keeps its number.
+  const margin = answerBlocks('1. Step\n\n| A |\n|---|\n| 1 |\n\n> quoted\n2. Two');
+  assert.deepEqual(outline(margin), ['list[]', 'table', 'quote', 'list[]']);
+  assert.equal(margin[3].kind === 'list' && margin[3].start, 2);
+});
+
+test('while streaming, the header row of a table under an item waits for its delimiter row', () => {
+  assert.deepEqual(outline(answerBlocks('1. Step\n\n   | A | B |', true)), ['list[]']);
+  assert.deepEqual(outline(answerBlocks('1. Step\n\n   | A | B |\n   |---|---|', true)), ['list[table]']);
+  // Under a nested item, the row is indented by more than the three spaces a table at the margin may have.
+  assert.deepEqual(outline(answerBlocks('- a\n  - b\n\n    | A | B |', true)), ['list[list[]]']);
+  assert.deepEqual(outline(answerBlocks('- a\n  - b\n\n    | A | B |\n    |---|---|', true)), ['list[list[table]]']);
 });
